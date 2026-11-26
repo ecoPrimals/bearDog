@@ -191,6 +191,25 @@ impl UnixSocket {
     }
 }
 
+/// Listen on the abstract socket called `name` (no leading `@`).
+///
+/// Must be called from inside a Tokio runtime.
+#[cfg(target_os = "linux")]
+fn bind_abstract(name: &str) -> std::io::Result<UnixListener> {
+    use std::os::linux::net::SocketAddrExt;
+
+    if name.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "abstract socket name is empty",
+        ));
+    }
+    let addr = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes())?;
+    let std_listener = std::os::unix::net::UnixListener::bind_addr(&addr)?;
+    std_listener.set_nonblocking(true)?;
+    UnixListener::from_std(std_listener)
+}
+
 impl PlatformSocket for UnixSocket {
     fn create_endpoint(primal_name: &str) -> std::io::Result<SocketEndpoint> {
         Self::create_endpoint_inner(primal_name, &UnixListenHints::from_env())
@@ -199,6 +218,20 @@ impl PlatformSocket for UnixSocket {
     fn bind(endpoint: &SocketEndpoint) -> std::io::Result<Box<PlatformListenerBackend>> {
         match endpoint {
             SocketEndpoint::Filesystem(path) => {
+                // A path that starts with `@` names an abstract socket. It is
+                // bound by name: `UnixListener::bind("@x")` would create a
+                // file called `@x` instead, which Android's SELinux refuses.
+                // This matters for static linux-musl builds running on Android,
+                // where `target_os` is "linux" and this module is the one in use.
+                #[cfg(target_os = "linux")]
+                if let Some(name) = path.to_str().and_then(|p| p.strip_prefix('@')) {
+                    let listener = bind_abstract(name)?;
+                    info!("✅ Abstract socket bound: @{name} (kernel namespace, no file)");
+                    return Ok(Box::new(PlatformListenerBackend::Unix(
+                        UnixPlatformListener::new(listener, format!("@{name}")),
+                    )));
+                }
+
                 // Clean up stale socket file if it exists
                 if path.exists() {
                     debug!("Removing stale socket: {}", path.display());
@@ -325,5 +358,51 @@ mod tests {
 
         // Cleanup
         let _ = std::fs::remove_file(&test_socket);
+    }
+
+    /// `@name` is bound in the abstract namespace: a peer reaches it by name,
+    /// it carries what is written, and no file called `@name` appears.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn at_path_binds_an_abstract_socket_not_a_file() {
+        use std::io::Write;
+        use std::os::linux::net::SocketAddrExt;
+        use tokio::io::AsyncReadExt;
+
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let name = format!("beardog_test_{}_{nanos}", std::process::id());
+        let at_name = format!("@{name}");
+        let endpoint = SocketEndpoint::Filesystem(at_name.clone().into());
+
+        let mut listener = UnixSocket::bind(&endpoint).expect("bind abstract socket");
+        assert_eq!(listener.local_addr().expect("local_addr"), at_name);
+        assert!(
+            !std::path::Path::new(&at_name).exists(),
+            "a file called {at_name} was created"
+        );
+
+        let addr = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes())
+            .expect("abstract address");
+        let peer = std::thread::spawn(move || {
+            let mut s = std::os::unix::net::UnixStream::connect_addr(&addr).expect("dial by name");
+            s.write_all(b"seed").expect("write");
+        });
+
+        let mut stream = listener.accept().await.expect("accept");
+        let mut buf = [0u8; 4];
+        stream.read_exact(&mut buf).await.expect("read");
+        assert_eq!(&buf, b"seed");
+        peer.join().expect("peer thread");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn empty_abstract_name_is_refused() {
+        let endpoint = SocketEndpoint::Filesystem("@".into());
+        let err = UnixSocket::bind(&endpoint).err().expect("bind must fail");
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
     }
 }

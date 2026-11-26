@@ -302,7 +302,13 @@ impl UnixSocketIpcServer {
 
         #[cfg(unix)]
         {
-            if let Some(name) = self.socket_path.file_name() {
+            if self.socket_path.to_string_lossy().starts_with('@') {
+                // An abstract socket has no file, so there is nothing to link to.
+                debug!(
+                    path = %self.socket_path.display(),
+                    "abstract socket; skipping wateringHole capability symlinks"
+                );
+            } else if let Some(name) = self.socket_path.file_name() {
                 let _created = install_ipc_symlinks_at(
                     &self.socket_path,
                     name,
