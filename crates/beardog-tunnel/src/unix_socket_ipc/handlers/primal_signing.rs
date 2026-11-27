@@ -7,25 +7,108 @@
 //! announcements, ionic bonds, contract signing, neural registration) use this
 //! shared derivation so verifiers see **one** public key per primal instance.
 //!
-//! The seed is `SHA-256("primal-identity-key:" || name || ":" || node_id)`.
+//! The seed is `HMAC-SHA256(device secret, "primal-identity-key-v2" 0x00 name 0x00 node_id)`.
+//!
+//! The device secret is what makes the key this device's own: the name and the node
+//! ID are public, so a key derived from them alone could be rebuilt by anyone who
+//! knows them. The secret is the first of these that is set and at least 32
+//! characters long:
+//!
+//! 1. `BEARDOG_MASTER_KEY`
+//! 2. `BEARDOG_FAMILY_SEED`
+//! 3. `FAMILY_SEED`
+//! 4. the `.family.seed` file in the working directory
+//!
+//! With none of them, a random secret is made for the life of the process: the
+//! identity then cannot be rebuilt by others, but it changes at every restart.
+//!
+//! A family seed that several devices share lets each of them compute the others'
+//! identity keys. Give every device its own `BEARDOG_MASTER_KEY` (or its own seed).
+//!
+//! Verifiers never derive another primal's key. They use the public key that comes
+//! with a signature, or one registered through `auth.exchange_trust`.
 
 use base64::Engine;
+use beardog_config::env_keys;
+use beardog_core::crypto_service::algorithms::hashing;
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
+use zeroize::Zeroizing;
 
-/// Derive the primal's Ed25519 signing key from its runtime identity.
+/// Shortest device secret taken from the environment (characters).
+const MIN_SECRET_LEN: usize = 32;
+const DOMAIN: &[u8] = b"primal-identity-key-v2";
+
+/// The seed of the identity key for `(primal_name, node_id)` on a device holding `secret`.
 ///
-/// Deterministic: same `(primal_name, node_id)` always yields the same key.
+/// Deterministic in all three; without `secret` the seed cannot be computed.
+#[must_use]
+pub fn identity_seed(secret: &[u8], primal_name: &str, node_id: &str) -> Zeroizing<[u8; 32]> {
+    let mut message = Vec::with_capacity(DOMAIN.len() + primal_name.len() + node_id.len() + 2);
+    message.extend_from_slice(DOMAIN);
+    message.push(0);
+    message.extend_from_slice(primal_name.as_bytes());
+    message.push(0);
+    message.extend_from_slice(node_id.as_bytes());
+
+    let mut seed = Zeroizing::new([0u8; 32]);
+    match hashing::hmac_sha256(secret, &message).map(Zeroizing::new) {
+        Ok(tag) if tag.len() == seed.len() => seed.copy_from_slice(&tag),
+        // HMAC takes a key of any length, so this arm is not reached. It still depends on
+        // the secret, so no failure can turn the key into one others could compute.
+        _ => {
+            let mut h = Sha256::new();
+            h.update((secret.len() as u64).to_be_bytes());
+            h.update(secret);
+            h.update(&message);
+            seed.copy_from_slice(&h.finalize());
+        }
+    }
+    seed
+}
+
+/// This device's secret, read once: the environment does not change under a running primal.
+fn device_secret() -> &'static [u8] {
+    static SECRET: OnceLock<Zeroizing<Vec<u8>>> = OnceLock::new();
+    SECRET.get_or_init(|| {
+        let from_env = [
+            env_keys::ENV_MASTER_KEY,
+            env_keys::ENV_FAMILY_SEED_PREFIXED,
+            env_keys::ENV_FAMILY_SEED,
+        ]
+        .into_iter()
+        .find_map(|key| {
+            let value = beardog_errors::process_env::var(key).ok()?;
+            let value = value.trim();
+            (value.len() >= MIN_SECRET_LEN).then(|| value.as_bytes().to_vec())
+        });
+        // Same last resort as the BTSP seed loader: a seed file in the working directory.
+        let from_file = || {
+            let bytes = Zeroizing::new(std::fs::read(".family.seed").ok()?);
+            let value = bytes.trim_ascii();
+            (value.len() >= MIN_SECRET_LEN).then(|| value.to_vec())
+        };
+        Zeroizing::new(from_env.or_else(from_file).unwrap_or_else(|| {
+            use rand::RngCore;
+            let mut random = vec![0u8; 32];
+            rand::rng().fill_bytes(&mut random);
+            tracing::warn!(
+                "No device secret set (BEARDOG_MASTER_KEY, BEARDOG_FAMILY_SEED or .family.seed) — the primal \
+                 identity key is random for this run and will change at the next restart."
+            );
+            random
+        }))
+    })
+}
+
+/// Derive the primal's Ed25519 signing key from its runtime identity and this device's secret.
+///
+/// Deterministic on a device: the same `(primal_name, node_id)` yields the same key for
+/// as long as the device secret stays the same.
 #[must_use]
 pub fn derive_primal_signing_key(primal_name: &str, node_id: &str) -> SigningKey {
-    let mut seed = [0u8; 32];
-    let mut h = Sha256::new();
-    h.update(b"primal-identity-key:");
-    h.update(primal_name.as_bytes());
-    h.update(b":");
-    h.update(node_id.as_bytes());
-    seed.copy_from_slice(&h.finalize());
-    SigningKey::from_bytes(&seed)
+    SigningKey::from_bytes(&identity_seed(device_secret(), primal_name, node_id))
 }
 
 /// Derive the primal's Ed25519 verifying (public) key.
@@ -96,6 +179,52 @@ mod tests {
         let k1 = derive_primal_signing_key("beardog", "node-1");
         let k2 = derive_primal_signing_key("songbird", "node-1");
         assert_ne!(k1.to_bytes(), k2.to_bytes());
+    }
+
+    #[test]
+    fn the_names_alone_do_not_give_the_key() {
+        // What anyone could compute from the public name and node id (the derivation this replaced).
+        let from_names: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(b"primal-identity-key:");
+            h.update(b"beardog");
+            h.update(b":");
+            h.update(b"node-1");
+            h.finalize().into()
+        };
+        let ours = derive_primal_signing_key("beardog", "node-1");
+        assert_ne!(ours.to_bytes(), from_names);
+        assert_ne!(
+            ours.verifying_key(),
+            SigningKey::from_bytes(&from_names).verifying_key()
+        );
+    }
+
+    #[test]
+    fn the_same_secret_gives_the_same_key_and_another_secret_another() {
+        let secret_a = [7u8; 32];
+        let secret_b = [8u8; 32];
+        assert_eq!(
+            *identity_seed(&secret_a, "beardog", "node-1"),
+            *identity_seed(&secret_a, "beardog", "node-1"),
+        );
+        assert_ne!(
+            *identity_seed(&secret_a, "beardog", "node-1"),
+            *identity_seed(&secret_b, "beardog", "node-1"),
+        );
+    }
+
+    #[test]
+    fn name_and_node_cannot_be_shifted_into_each_other() {
+        let secret = [7u8; 32];
+        assert_ne!(
+            *identity_seed(&secret, "bear", "dog:node-1"),
+            *identity_seed(&secret, "bear:dog", "node-1"),
+        );
+        assert_ne!(
+            *identity_seed(&secret, "beardog", "node-1"),
+            *identity_seed(&secret, "beardognode-1", ""),
+        );
     }
 
     #[test]
