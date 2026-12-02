@@ -1,0 +1,319 @@
+# CHANGELOG ARCHIVE — page 3 of 3
+
+- **Coverage tests** — 40+ new tests across `beardog-deploy` and `beardog-installer`
+- **14,201 tests passing** — Up from 14,161; 0 failures, 186 ignored
+- **Root docs aligned** — README, ARCHITECTURE, SECURITY, START_HERE, STATUS, ROADMAP all reflect current state
+
+### March 23, 2026 -- Wave 11: Deep Coverage Push, Crypto Fault Injection & Zero-Copy IPC
+
+- **Coverage 86.1% → 87.0%** — 122+ new tests across 6 crates
+- **Crypto fault injection tests** — 14 adversarial tests (Blake3, ChaCha20-Poly1305, Ed25519, X25519, Tor ntor)
+- **Zero-copy IPC optimization** — `unix_socket_ipc::server.rs` refactored to `BufReader::read_until` with reusable buffers
+- **14,161 tests passing**
+
+### March 23, 2026 -- Wave 10: Deep Audit — Clippy, Hardcoding, Method Aliases, File Size
+
+- **Clippy fully clean** — 12 pedantic errors fixed
+- **File size compliance** — `device.rs` split via `#[path]` extraction
+- **Zero TODO/FIXME** — All resolved
+- **Semantic method aliases** — `capability.list` and `primal.capabilities` added per wateringHole standard
+- **14,039 tests passing**
+
+### March 23, 2026 -- Wave 9: Unwrap Evolution, Clone Audit, Binary Unification
+
+- **`.unwrap()` debt: 1,879 → 85** — Systematic evolution across 45+ files
+- **Zero-copy clone audit** — Eliminated unnecessary `.clone()` in IPC hot paths
+- **Binary collision resolved** — root `src/main.rs` is the sole `beardog` binary
+- **14,029 tests passing**
+
+### March 22, 2026 -- Wave 8: Deep Debt Execution — Coverage, Stubs, Hardcoding, File Size
+
+- **Coverage 85.1% → 86.8%** — ~1,000+ newly covered lines across beardog-core, beardog-types,
+  beardog-tunnel, beardog-genetics, beardog-cli, beardog-threat, beardog-monitoring, beardog-integration
+- **Production stubs evolved** — `disaster_recovery.rs` BLAKE3 content-hash; `heartbeat.rs` real
+  `AtomicUsize` connection tracking with RAII guard; `monitoring.rs` `Instant`-backed rolling timings
+- **beardog-integration re-integrated** — Evolved HTTP/reqwest to Tower Atomic (Unix sockets + JSON-RPC);
+  legacy HTTP integration test archived; connection tracking via Axum middleware
+- **20+ hardcoded values extracted** — Ports (`DEFAULT_INTEGRATION_API_PORT`, `DEFAULT_API_SERVER_LISTEN_PORT`),
+  timeouts (`DEFAULT_TARPC_CONNECT_TIMEOUT`, `DEFAULT_TARPC_REQUEST_TIMEOUT`), paths
+  (`FALLBACK_REGISTRY_UNIX_SOCKET_PATH`, `BEARDOG_TCP_DISCOVERY_FILENAME`), cache TTLs, socket dirs
+- **Flaky test fixes** — `test_timeout_accuracy` uses mock-time (`start_paused`);
+  `test_auto_initialize_default_software_mode` uses `HsmAutoInitConfig::default()` (no env race);
+  e2e stress test timing widened; mass failure test uses guaranteed early-batch failures
+- **Orphan modules archived** — `zero_cost_registry.rs`, `zero_cost_registry_tests.rs`,
+  legacy HTTP `integration_test.rs` → `ecoPrimals/archive/` (fossil record)
+- **File size compliance** — `monitoring.rs` (1052 LOC) → `monitoring.rs` (366) +
+  `monitoring_tests.rs` (576); `secure_cross_primal_messaging.rs` (1111 LOC) → production (603) +
+  `_tests.rs` (506) via `#[path]` extraction
+- **Production mock cleanup** — Fixed "placeholder" comments on real X25519 key exchange, UPA DTOs,
+  entropy seed ID generation; documented Phase 2 items (PKCS#11, TPM, compliance handlers)
+- **Hardcoding scan** — `biomeos_tmp_socket_root()` respects `BIOMEOS_TMP_ROOT`;
+  `InteractionCaptureConfig::default()` replaces magic numbers; network bind fallback uses config
+- **Incident handler coverage** — Full lifecycle: create/classify/escalate/assign/resolve/close
+- **Performance metrics coverage** — Trend analysis, threshold violations, throughput monitoring
+
+### March 21, 2026 -- Deep Audit: Concurrency Evolution, Coverage Push & Hardcoding Elimination
+
+- **MSRV 1.93.0** — `rust-toolchain.toml` created and pinned; `Cargo.toml` `rust-version` updated
+- **`unsafe_code` deny → forbid** — Workspace-wide `forbid(unsafe_code)` in root `Cargo.toml`
+- **Zero `#[serial]`** — Eliminated all `#[serial_test::serial]` annotations across the entire
+  workspace. Tests now use unique isolated resources (temp dirs, unique socket paths, instance-based
+  registries) for full concurrent execution.
+- **Zero test sleeps (non-chaos)** — Replaced all `tokio::time::sleep` in non-chaos tests with
+  `tokio::sync::Barrier`, `tokio::sync::Notify`, `tokio::task::yield_now()`. Chaos tests retain
+  timing-based patterns where appropriate.
+- **Production sleep cleanup** — Removed artificial delays from health checkers (`simulated_latency`),
+  AI optimization engine (`measure_network_latency`), IPC server (`wait_ready`/`wait_ready_flag`).
+  Multi-transport shutdown replaced fixed 100ms sleep with `join_servers_with_timeout`.
+- **Flaky test fixes** — `recovery_test_graceful_shutdown` uses `tokio::sync::Barrier` for
+  deterministic synchronization. Concurrent pool test assertion relaxed for scheduler variance.
+- **Hardcoding evolution** — Network addresses, ports, primal names, TLS version defaults migrated
+  to `DEFAULT_*` constants with `from_env()` override. `NetworkAddressesConfig`, `RuntimeNetworkConfig`,
+  `SecurityConfig` defaults all use named constants.
+- **Self-knowledge enforcement** — `beardog-installer` genome targets loaded from data file via
+  `include_str!`. `beardog-integration` UPA client resolves peers via `UPA_UNIX_SOCKET`,
+  `CAPABILITY_UPA_REGISTER_ENDPOINT`, or `UPA_PROVIDER` env vars (no hardcoded peer names).
+- **Smart refactoring** — `advanced_algorithms.rs` (976 LOC) → `mod.rs` + `types.rs` + `metrics.rs`
+  + `engines.rs` + `evolution_engine.rs`. `crypto_handler.rs` (974 LOC) → 11-file module tree.
+- **Dead code cleanup** — Removed orphan `alerts.rs`/`health.rs` from monitoring; cleaned
+  `#[allow(dead_code)]` with leading underscores or removal; documented remaining with `reason`.
+- **Mock isolation** — `testing` and `property_testing` modules gated behind
+  `#[cfg(any(test, feature = "test-utils"))]`.
+- **Coverage push** — `beardog-traits` 39% → 99.4%, `beardog-deploy` and `beardog-discovery`
+  boosted with comprehensive integration tests. Overall: 85.1% line (102,969/121,020).
+- **License normalization** — All 13 crate `Cargo.toml` files standardized to
+  `license = "AGPL-3.0-or-later"` in `[package]` section.
+- **Clippy cleanup** — Fixed cast lints, `mul_add` ambiguity, redundant closures, `#[derive(Default)]`
+  opportunities, format string interpolation, let-binding returns.
+
+### March 21, 2026 -- Cast Lint Tightening, Coverage Push & Capability Discovery
+
+- **Cast lint evolution** — Removed 5 global `allow(clippy::cast_*)` from workspace Cargo.toml.
+  All 301 cast sites now use per-site `#[expect(clippy::cast_*, reason = "...")]` or
+  `Type::from(x)` for lossless casts. New casts must annotate individually.
+- **Hardcoded primal names → capability-based discovery** — IPC socket paths, peer resolution,
+  and listener binds use `BIOMEOS_IPC_NAMESPACE`, `PRIMAL_NAME`/`BEARDOG_PRIMAL_NAME` env vars
+  with runtime discovery fallbacks. Production code no longer hardcodes peer primal names.
+- **Coverage push**: 84% → 85.3% region / 85.7% line (13,400 → 13,850+ tests). New tests across
+  CLI handlers (daemon, key_derive, key_export, entropy, HSM, streaming, birdsong), tunnel crypto
+  (TLS 1.2, Tor, AES-GCM, BTSP, beacon, genetic enrollment, KDF), core (key management,
+  interaction capture), and library crates (capabilities, discovery, config, types, auth, threat).
+- **Test stability** — Added `serial_test::serial` on all env-dependent tests in
+  beardog-capabilities. Eliminated intermittent test-pollution failures.
+- **Doc link cleanup** — Resolved all `rustdoc::broken_intra_doc_links`. `cargo doc -D warnings`
+  passes clean across the full workspace.
+- **Root doc declutter** — 17 reference/guide docs moved from repo root to `docs/references/`.
+  Session logs (335 files) moved to `ecoPrimals/archive/` (fossil record).
+- **File size compliance** — Extracted 5 test modules into separate `_tests.rs` files to keep all
+  .rs files under 1000 lines.
+- **Build artifact cleanup** — Removed tracked receipts from git; audit.log files already
+  gitignored.
+
+### March 20, 2026 -- Concurrency Architecture & Dependency Modernization
+
+- **Dependency Injection architecture** — Eliminated global mutable state (process_env overlay)
+  across ALL crates. `Default` impls are pure (no I/O). `from_env()` uses `std::env::var`
+  (read-only, thread-safe). `from_env_provider()` accepts closures for injectable testing.
+- **330 → 15 `#[serial_test::serial]` annotations** — Only chaos/fault tests remain serialized.
+  All other tests run fully concurrent at `--test-threads=8`.
+- **Dependency modernization**:
+  - `trust-dns-resolver` → `hickory-resolver` 0.25 (trust-dns was unmaintained)
+  - `bincode` → `postcard` 1.0 (bincode was unmaintained)
+  - `validator` 0.18 → 0.20 (drops unmaintained `proc-macro-error`)
+  - `cargo update` applied across all transitive deps
+- **`cargo deny` passes all 4 checks** (advisories, bans, licenses, sources):
+  - RSA Marvin Attack documented as accepted risk (no upstream fix)
+  - 27 transitive duplicate crates skipped (RustCrypto ecosystem version split)
+  - `deny.toml` simplified: AGPL-3.0-or-later in global allow, per-crate exceptions removed
+- **Hanging tests eliminated**: `beardog-deploy` refactored with `CommandRunner` trait +
+  `MockAdbCommandRunner`. `show_logs` follow mode has bounded timeout. No more zombie
+  `adb` processes.
+- **Zero clippy warnings** (pedantic + nursery)
+- **Coverage**: 80% → 84% (13,400+ tests passing)
+- **Config types refactored**: `SocketPathInputs`, `IdentityInputs`, `SelfKnowledgeInputs`,
+  `EcosystemListenerEnvInputs`, `ConstraintEnforcementPolicy`, `HsmAutoInitConfig`,
+  `DiscoverSocketEnv`, `UnixListenHints`, `IdentityHints`, `ResourceLimits`, and many more
+  now flow through the call chain instead of reading globals.
+
+### March 19, 2026 -- Deep Debt Execution & Stub Evolution
+
+- **Zero source clippy warnings**: Fixed all 49 remaining library warnings (redundant borrows,
+  `clone_from`, `unwrap_or_else`, `let...else`, redundant closures, format appends, etc.)
+- **58 unfulfilled `#[expect]` attributes** fixed (over-converted `#[allow]` reverted or removed)
+- **Production stubs evolved to real implementations**:
+  - Threat incident handler: typed lifecycle engine with `ManagedIncident`, `BTreeMap` storage, `tracing`
+  - Auth genetics: BLAKE3-based nuclear + mitochondrial lineage verification
+  - Auth ecosystem: dynamic capability discovery from node registry + security policy
+  - Auth consensus: in-memory `BTreeMap<String, ConsensusNodeRecord>` with health tracking
+  - Safe memory: real `zeroize::Zeroize` + `ZeroizeOnDrop` for `SafePinnedBuffer`, `SensitiveByteBuf`
+- **`#[allow]` → `#[expect(reason)]` sweep** across beardog-core, beardog-tunnel, beardog-utils, beardog-security
+- **Test coverage improved**: beardog-ipc 72% → 86%, beardog-core 59% → 62%
+- **Failing doctests fixed** in beardog-utils `mock_time.rs` (missing trait import)
+- **`primal_discovery.rs`** tests extracted to separate file (1026 → 756 lines)
+- **Dockerfile** updated: MSRV 1.85, removed C dependencies, fixed license label
+- **`.pedantic_clippy.toml`** MSRV updated to 1.85.0
+- 1,072 tests passing, 0 failures, 0 files over 1000 lines
+
+### March 19, 2026 -- Deep Compliance & Coverage Wave 2
+
+- SPDX license headers (`AGPL-3.0-or-later`) added to 1,634 .rs files
+- Removed ~130 production `#[allow(dead_code)]` — idiomatic underscore prefixes
+- Removed redundant `#[allow]` from beardog-types (workspace config handles them)
+- Removed `sysinfo` C dependency (ecoBin violation) — was unused in beardog-deploy
+- blake3 `pure` feature enforced across all 13 showcase crates
+- `pprof` made optional behind `profiling` feature flag in benchmarks
+- Platform FFI (Android NDK, iOS Security.framework) documented as out-of-ecoBin-scope
+- IPC hot path optimized: `take()` replaces triple `clone()` on request IDs
+- Added ~250 new tests: beardog-core 60%→74%, beardog-ipc 30%→41%
+- Prefixed unused struct fields with `_` instead of `#[allow(dead_code)]`
+- Migration plan comments added to all `#[allow(deprecated)]` usage sites
+- 8,542+ tests passing across 29 crates (0 failures)
+
+### March 19, 2026 -- Deep Compliance & Coverage Wave 1
+
+- Fixed 46 clippy errors in beardog-core (struct_excessive_bools, items_after_statements, etc.)
+- Standardized AGPL-3.0-or-later license across all 29 Cargo.toml files
+- Workspace lint inheritance (`[lints] workspace = true`) applied to all crates
+- Refactored `ProductionConfig` (5 bools → enum) and `SecurityConfig` (4 bools → Option sub-configs)
+- Removed `async` from 14 functions that had no `.await`
+- Hardcoded primal names evolved to `PRIMAL_NAME` env var + `CARGO_PKG_NAME` fallback
+- Zero-key HSM stub replaced with HKDF-SHA256 derived from `BEARDOG_HSM_MASTER_KEY`
+- Smart-refactored 3 oversize files (canonical_examples, enforcement, genesis) into submodules
+- Replaced 15 production TODOs with doc comments and tracing warnings
+- Platform stubs deprecated with `#[deprecated]` guidance
+
+### February 11, 2026 -- Deep Debt Evolution Session
+
+- Smart refactored `quantum_crypto.rs` (1000+ LOC) into modular structure:
+  - `quantum_crypto/mod.rs` — module orchestration
+  - `quantum_crypto/types.rs` — core types and algorithm enums
+  - `quantum_crypto/kem.rs` — Kyber Key Encapsulation Mechanism
+  - `quantum_crypto/signatures.rs` — Dilithium and SPHINCS+ signatures
+  - `quantum_crypto/engine.rs` — quantum crypto engine orchestration
+  - `quantum_crypto/tests.rs` — isolated test module
+- Fixed all Clippy warnings (pedantic level, 0 errors)
+- Removed corrupted `audit_logging.rs` dead code from `beardog-security`
+- Fixed flaky tests with `#[serial_test::serial]` for env var tests
+- Improved error handling in `IntegrationEngine` (removed panic-prone `unwrap()`)
+- Verified constant-time comparisons for all secret operations
+- Root documentation cleaned and metrics updated (12,751+ tests)
+
+### February 11, 2026 -- Relay Authorization & Documentation
+
+- `relay.authorize` JSON-RPC method: lineage-gated relay authorization for coordinated punch
+- BearDog verifies family membership before allowing Songbird relay sessions
+- Blake3-based lineage proof verification for cross-family relay trust
+- `relay` capability type added to `discover_capabilities` response
+- 12 new relay handler tests (family match, denial, proof validation, isolation)
+- Specs directory rewritten with current metrics (was stale since Oct 2025)
+- Primal contracts updated with relay, beacon, and secrets API documentation
+
+### February 11, 2026 -- Test Coverage Push
+
+- Expanded test coverage from ~62% baseline to 78.6% overall
+- 9 of 11 measured crates now above 90% coverage target
+- Added 3,500+ new tests across all crates
+- Root documentation cleaned and consolidated
+
+### February 9, 2026 -- Deep Debt Evolution & Feature Completion
+
+- Multi-family socket support: `--family-id` flag creates per-family sockets
+- `discover_capabilities` JSON-RPC method for ecosystem consistency
+- Secret storage: `secrets.store`, `secrets.retrieve`, `secrets.list`, `secrets.delete`
+- Hardcoded primal names eliminated (all handlers use `get_primal_name()`)
+- Smart refactoring: `crypto_handlers_genetic` (2193 lines split into 3 focused modules)
+- Production mock audit: dead `stub_types` removed, all mocks isolated to `#[cfg(test)]`
+- Cross-primal hardcoding eliminated: `upa_client.rs` uses `discover_upa_provider()`
+- All production `expect()`/`unwrap()` eliminated (zero panic paths)
+- `once_cell` migrated to `std::sync::LazyLock` across 3 crates
+- `base64` 0.21 upgraded to 0.22 (dedup)
+- Pre-existing test flakes fixed (env var race conditions)
+
+### February 6, 2026 -- Tor Phase 2 Evolution
+
+- Tor v3 onion address derivation + ntor handshake + cell crypto (8 RPC methods)
+- Ed25519, X25519, SHA3-256, ChaCha20, HMAC-SHA256, HKDF-SHA256 primitives
+
+### January 31, 2026 -- ecoBin v2.0 Roadmap
+
+- Q1 2026 ecoBin v2.0 roadmap published
+- README biomeOS socket documentation
+
+### January 27-30, 2026 -- Deep Debt Sessions
+
+- Deep debt rounds 12-20 completed (LEGENDARY milestone)
+- Panic safety: `debug_assert!` guards, unwrap fixes
+- XDG compliance: configurable paths, env vars
+- Async traits: `PrimalDiscoveryClient` async
+- Feature flags: missing features added
+- Workspace versions: 11 crates migrated
+
+### January 24, 2026 -- Smart File Refactoring
+
+- **v0.23.0**: TLS module refactored (2174 lines to 4 focused modules, 34% code reduction)
+- **v0.22.0**: 7-phase architectural evolution (unsafe audit, hardcoding removal, mock isolation)
+- **v0.21.0**: Crypto handlers refactored (2499 lines to 7 semantic domain modules)
+
+### January 23, 2026 -- RFC 8448 Validation
+
+- **v0.18.0**: Enhanced debug logging for TLS key derivation
+- **v0.15.1**: RFC 8448 validation complete (BearDog TLS 1.3 proven compliant)
+
+### January 22, 2026 -- HTTPS & Crypto Expansion
+
+- **v0.15.0**: `tls.derive_handshake_secrets` (RFC 8446 Section 7.1)
+- **v0.14.0**: 100% test pass rate achieved (17 failures fixed)
+- **v0.13.1**: RFC 8446 full compliance with transcript hash support
+- **v0.13.0**: Phase 8 comprehensive testing (20 tests: unit, E2E, chaos, fault)
+- **v0.13.0**: `tls.derive_application_secrets` -- Pure Rust HTTPS complete
+- Phase 7: Legacy compatibility (bcrypt, scrypt, SHA-1, SHA3-256, HMAC variants)
+- Phase 6: Production gaps closed (SHA-256/384/512, ECDH P-256/P-384, AES-GCM, Argon2id)
+- Phase 5: Genetic crypto integration (lineage keys, entropy mixing, verification)
+
+### January 21, 2026 -- Handler Registry & BTSP
+
+- **v0.14.0**: Handler registry 100% complete (legacy router deleted, -1514 lines)
+- BTSP unified evolution complete (type system, handler extensions)
+- Handler registry pattern: 7 modular handlers, 47 RPC methods
+- Dead code cleanup: 315 unreachable lines removed
+
+### January 19, 2026 -- UniBin & Tower Atomic
+
+- UniBin commands: server, daemon, doctor, client (100% complete)
+- 151 comprehensive tests (unit, E2E, chaos, fault)
+- `beardog-tower-atomic` crate: Pure Rust IPC (Unix socket + JSON-RPC)
+- Capability-based discovery (zero vendor hardcoding)
+
+### January 18, 2026 -- Crypto API
+
+- 8 Pure Rust crypto operations for Songbird TLS integration
+- Ed25519 sign/verify, X25519 key exchange, ChaCha20-Poly1305, Blake3, HMAC-SHA256
+- 52 comprehensive crypto tests
+- JSON-RPC crypto API over Unix sockets
+
+---
+
+## [0.9.0] -- November-December 2025
+
+### Added
+
+- Universal HSM Discovery Engine with 8+ HSM type support
+- BSTP (BearDog Secure Tunnel Protocol) for encrypted communication
+- Genetic entropy system with self-evolving key management
+- Protocol-agnostic design (HTTP REST, JSON-RPC 2.0, tarpc)
+- Runtime primal discovery via mDNS and service registry
+- Hardware security module integration (YubiKey, TPM 2.0, StrongBox, Secure Enclave)
+- 8,174+ tests with 70+ chaos tests
+- Comprehensive error handling system
+- Zero-configuration capability discovery
+
+### Changed
+
+- Eliminated all hardcoded values from production code
+- Evolved to modern idiomatic Rust patterns throughout
+- Refactored large files to maintain <1000 lines per file discipline
+- 23 crates with zero circular dependencies
+
+---
+
+For detailed session notes, see `ecoPrimals/archive/` (fossil record) organized by date and topic.
